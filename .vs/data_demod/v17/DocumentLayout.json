@@ -1,0 +1,41 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "C:\\GEMINI\\CLIENTS\\UTFPR\\SOFTWARE\\data_demod\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{535E59AB-5C5B-E667-11ED-9C8F66BB5510}|data_demod\\data_demod.vcxproj|C:\\GEMINI\\CLIENTS\\UTFPR\\SOFTWARE\\data_demod\\data_demod\\kernel.cu||{8B382828-6202-11D1-8870-0000F87579D2}",
+      "RelativeMoniker": "D:0:0:{535E59AB-5C5B-E667-11ED-9C8F66BB5510}|data_demod\\data_demod.vcxproj|solutionrelative:data_demod\\kernel.cu||{8B382828-6202-11D1-8870-0000F87579D2}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 136,
+          "SelectedChildIndex": 1,
+          "Children": [
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{1c4feeaa-4718-4aa9-859d-94ce25d182ba}"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "kernel.cu",
+              "DocumentMoniker": "C:\\GEMINI\\CLIENTS\\UTFPR\\SOFTWARE\\data_demod\\data_demod\\kernel.cu",
+              "RelativeDocumentMoniker": "data_demod\\kernel.cu",
+              "ToolTip": "C:\\GEMINI\\CLIENTS\\UTFPR\\SOFTWARE\\data_demod\\data_demod\\kernel.cu",
+              "RelativeToolTip": "data_demod\\kernel.cu",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAwAAAARAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001001|",
+              "WhenOpened": "2025-11-05T16:09:27.771Z",
+              "EditorCaption": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

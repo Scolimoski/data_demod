@@ -9,8 +9,8 @@
  * IMPORTANT : WINDOWS only
  *
  * @author Emmanuell Scolimoski
- * @date 2025-10-22
- * @version 1.0.0
+ * @date 2026-05-04
+ * @version 1.1.0
  * @copyright Feel free to use this source for own projects and modify it in any kind.
  *
  TEST PARAMETERS
@@ -72,8 +72,17 @@ using namespace std;
 
 #define DEBUG
 //#define WRITE_RAW
-#define TIME_DEBUG
+//#define WRITE_IN
+//#define WRITE_Q
+//#define WRITE_FILTER_IN
+//#define WRITE_FILTER_Q
+//#define WRITE_ARCTG
+//#define WRITE_UNWRAP_SPATIAL
+//#define WRITE_DIFFS
+//#define WRITE_UNWRAP_TEMP
 #define WRITE_RESULT
+
+#define TIME_DEBUG
 
 // CUDA error checking macro
 #define CUDA_CHECK(call) {\
@@ -95,7 +104,7 @@ const int   num_cofficients = 9;
 const int   lThreadsPerBlock = 1024;
 
 //const char* file = "Seno_100mVpp_100Hz_100ns_10kHz_EDFA60mA.mat";
-const char* file = "output_500.mat";
+const char* file = "C:\\GEMINI\\CLIENTS\\UTFPR\\SOFTWARE\\RAW_DATA\\output_500.mat";
 
 /** @brief Maximum number of clients the server can handle. */
 const char* name_data_var = "cut_matrix";
@@ -123,33 +132,6 @@ const double cutoff_frequency = (1 / pulseWidth) / (sampleRate / 2);
 */
 #pragma region Structures & Globals
 
-/**
- * @brief Structure to hold processing parameters.
- */
-typedef struct {
-    double sampleRate;
-    double pulseWidth;
-    double repRate;
-    double Df;
-    double nu;
-    double f0;
-    double lambda;
-    double refractiveIndex;
-    double ksi;
-} ProcessingParams;
-
-/**
- * @brief Structure to hold results.
- */
-typedef struct {
-    double* DataStrain;
-    double* phaseSignal;
-    double* time;
-    double* distancePhase;
-    size_t segmentNumber;
-    size_t points_phase;
-} Results;
-
 /** @brief Maximum number of clients the server can handle. */
 float* af_fir_low_pass = NULL;
 
@@ -160,23 +142,6 @@ float* af_fir_low_pass = NULL;
 * @brief Local functions used in main program
 */
 #pragma region Function definitions
-
-/**
- * @brief Experiment constants definition
- *
- * This function sets values defined for the experiment.
- *
- * @param   params: structed to be filled,
- * @param   sr: sampling rate of DAQ board,
- * @param   pw: pulse witdth used to travel in fiber,
- * @param   rr: frequency of pulse,
- * @param   df: AOM frequency shift.
- */
-void init_processing_params(ProcessingParams* params,
-    double sr,
-    double pw,
-    double rr,
-    double df);
 
 /**
  * @brief Process data matrix to phase matrix
@@ -190,19 +155,9 @@ void init_processing_params(ProcessingParams* params,
  * @param   params: structure with experiment paramenters,
  * @return  Results: structure with data processed
  */
-static Results* process_das_data(double* dados_matrix,
+static void process_das_data(double* dados_matrix,
     int segmentNumber,
-    int N,
-    const ProcessingParams* params);
-
-/**
- * @brief Free data from main structure
- *
- * This function clear all data inside the structure
- *
- * @param   Results*: structure to be clean.
- */
-static void free_results(Results* results);
+    int N);
 
 /**
  * @brief Generate Low Pass filter coeficients
@@ -358,6 +313,7 @@ __global__ void simple_filter(const double* in,
  * @param phiWrapped  Output array of wrapped phase angles in radians (device memory)
  * @param n           Number of complex samples to process
  */
+
 __global__ void angle_kernel(const double* In,
     const double* Q,
     double* phiWrapped,
@@ -379,7 +335,7 @@ __global__ void angle_kernel(const double* In,
          *
          * Note: Using atan2f (float) with double inputs may cause precision loss
          */
-        phiWrapped[idx] = atan2f(Q[idx], In[idx]);
+        phiWrapped[idx] = atan2(Q[idx], In[idx]);
     }
 }
 
@@ -610,156 +566,28 @@ __global__ void unwrapTemporalKernel(double* output,
     }
 }
 
-#pragma endregion
+__global__ void reverseKernel(double* d_output, const double* d_input, int size) {
+    int idx = threadIdx.x + blockIdx.x * blockDim.x;
 
-int main() {
-
-#ifdef DEBUG
-    printf("\nDAS DEMOD TEST\n");
-    printf("    Author: Emmanuell Scolimoski\n");
-    printf("    Version: 1.0.0\n");
-    printf("    Date: 10/10/2025\n");
-#endif
-
-#ifdef DEBUG
-    int device_count;
-    cudaGetDeviceCount(&device_count);
-
-    for (int device = 0; device < device_count; device++) {
-        cudaDeviceProp prop;
-        cudaGetDeviceProperties(&prop, device);
-
-        printf("Device %d: %s\n", device, prop.name);
-        printf("  Compute Capability: %d.%d\n", prop.major, prop.minor);
-        printf("  Max threads per block: %d\n", prop.maxThreadsPerBlock);
-        printf("  Max blocks per multiprocessor: %d\n", prop.maxBlocksPerMultiProcessor);
-        printf("  Max threads per multiprocessor: %d\n", prop.maxThreadsPerMultiProcessor);
-        printf("  Max block dimensions: (%d, %d, %d)\n",
-            prop.maxThreadsDim[0], prop.maxThreadsDim[1], prop.maxThreadsDim[2]);
-        printf("  Max grid dimensions: (%d, %d, %d)\n",
-            prop.maxGridSize[0], prop.maxGridSize[1], prop.maxGridSize[2]);
-        printf("  Number of multiprocessors: %d\n", prop.multiProcessorCount);
-
-        // Calculate theoretical maximum blocks
-        int max_blocks = prop.multiProcessorCount * prop.maxBlocksPerMultiProcessor;
-        printf("  Theoretical max blocks: %d\n", max_blocks);
+    /*
+    
+    if (idx < size) {
+        // Map the current thread index to the reversed position
+        int reversed_idx = size - 1 - idx;
+        d_output[reversed_idx] = d_input[idx];
     }
 
-    // Loading file .mat - MATLAB generated
-    printf("Loading Matlab raw data\n");
-#endif // DEBUG
+    *
 
-    //  Locals
-    MATFile* pmatFile;      //  File with initial loaded data
-    mxArray* pArray;        //  Array with converter .mat data
-    size_t totalElements;   //  Total number of elements inside data
-
-    double* matrix;        //  Matrix converted
-
-    int rows, cols;         //  Size of matrix
-
-    pmatFile = matOpen(file, "r"); // Open data .mat for reading
-    if (pmatFile == NULL) {
-#ifdef DEBUG
-        printf("Error opening file %s\n", file);
-#endif // DEBUG
-        return 1;
+    /**/if (idx < size) {
+        // Reverse the elements: index i in destination gets element (size-1-i) from source
+        d_output[idx] = d_input[size - 1 - idx];
     }
-
-    // Get the Data variable
-    pArray = matGetVariable(pmatFile, name_data_var);
-    if (pArray == NULL) {
-#ifdef DEBUG
-        printf("%s variable not found\n", name_data_var);
-#endif // DEBUG
-
-        matClose(pmatFile);
-        return 1;
-    }
-
-    // Get array dimensions
-    rows = mxGetM(pArray);
-    cols = mxGetN(pArray);
-    totalElements = mxGetNumberOfElements(pArray);
-
-    // Allocate local matrix for transpose
-    matrix = (double*)malloc(totalElements * sizeof(double));
-
-#ifdef DEBUG
-    printf("%s dimensions: %d x %d (%zu elements)\n", name_data_var, rows, cols, totalElements);
-    printf("Data type: %s\n", mxGetClassName(pArray));
-#endif // DEBUG
-
-    // Transfer data based on type
-    if (mxIsDouble(pArray) && !mxIsComplex(pArray)) {
-        // Direct copy for double arrays
-        double* matlabData = mxGetPr(pArray);
-        memcpy(matrix, matlabData, totalElements * sizeof(double));
-#ifdef DEBUG
-        printf("Successfully copied double data to local matrix\n");
-#endif // DEBUG
-    }
-    else if (mxIsSingle(pArray) && !mxIsComplex(pArray)) {
-        // Convert from single to double precision
-        float* matlabData = (float*)mxGetData(pArray);
-        for (size_t i = 0; i < totalElements; i++) {
-            matrix[i] = (double)matlabData[i];
-        }
-#ifdef DEBUG
-        printf("Converted single precision to double precision\n");
-#endif // DEBUG
-    }
-    else if (mxIsInt32(pArray) && !mxIsComplex(pArray)) {
-        // Convert from int32 to double
-        int32_t* matlabData = (int32_t*)mxGetData(pArray);
-        for (size_t i = 0; i < totalElements; i++) {
-            matrix[i] = (double)matlabData[i];
-        }
-#ifdef DEBUG
-        printf("Converted int32 to double\n");
-#endif // DEBUG
-    }
-    else {
-#ifdef DEBUG
-        printf("Unsupported data type for %s\n", name_data_var);
-#endif // DEBUG
-
-        free(matrix);
-        mxDestroyArray(pArray);
-        matClose(pmatFile);
-        return 1;
-    }
-
-    mxDestroyArray(pArray);
-    matClose(pmatFile);
-
-#ifdef WRITE_RAW
-    // Write to .mat file
-    int result = write_matrix_to_mat("output_demod_test.mat",
-        "cut_matrix",
-        (double*)matrix,
-        rows,
-        cols);
-#endif // WRITE_RAW
-
-    // Initialize processing parameters
-    ProcessingParams params;
-    init_processing_params(&params, sampleRate, pulseWidth, repRate, Df);
-
-    // Process data
-    Results* results = process_das_data(matrix, rows, cols, &params);
-
-    // Cleanup
-    free_results(results);
-
-#ifdef DEBUG
-    printf("Press any key to exit...\n");
-#endif // DEBUG
-
-    getchar();
-
-    return 0;
 }
+
+
+
+#pragma endregion
 
 #pragma region Processing functions
 
@@ -810,51 +638,75 @@ void unwrapTemporalCSimple(double* output,
 }
 
 /**
- * @brief Process data matrix to phase matrix
+ * Processes Distributed Acoustic Sensing (DAS) data using GPU acceleration (CUDA).
  *
- * This function execute kernels to process data matrix into phase
- * values.
+ * This function implements a complete DAS signal processing pipeline that converts
+ * raw optical backscatter data into meaningful strain measurements. The pipeline
+ * performs:
  *
- * @param   dados_matrix: input data matrix,
- * @param   segmentNumber: size of samples in segment,
- * @param   N: number of segments in time,
- * @param   params: structure with experiment paramenters,
- * @return  Results: structure with data processed
+ * 1. IQ Demodulation: Down-converts acoustic signals using quadrature detection
+ * 2. Zero-phase Filtering: Forward-backward FIR filtering (eliminates phase distortion)
+ * 3. Phase Extraction: Computes instantaneous phase via atan2(Q/I)
+ * 4. Spatial Unwrapping: Removes 2π discontinuities along fiber length
+ * 5. Spatial Differentiation: Computes strain from phase differences (gauge length)
+ * 6. Temporal Unwrapping: Removes temporal phase jumps
+ *
+ * @param dados_matrix      Input raw DAS data matrix [segmentNumber x N] (host memory)
+ * @param segmentNumber     Number of temporal segments (slow-time dimension)
+ * @param N                 Number of spatial samples per segment (fast-time dimension)
+ *
+ * @note Memory layout: Row-major order with dimensions (segmentNumber, N)
+ * @note All GPU operations are synchronous with CUDA_CHECK error handling
+ *
+ * @global dependencies (external variables used):
+ *   - lThreadsPerBlock: Threads per CUDA block (typically 256)
+ *   - cutoff_frequency: Low-pass filter cutoff (Hz)
+ *   - sampleRate: Signal sampling rate (Hz)
+ *   - Df: Frequency shift for carrier generation (Hz)
+ *   - pulseWidth: Optical pulse width (used for gauge length calculation)
+ *   - num_cofficients: Number of FIR filter coefficients
+ *   - af_fir_low_pass: Precomputed low-pass filter coefficients
+ *   - rows, cols: Output dimensions (used in debug write functions)
+ *
+ * @warning Assumes device memory is sufficient for all allocations
+ * @warning No return value - errors handled via CUDA_CHECK (likely exits on failure)
  */
-static Results* process_das_data(double* dados_matrix,
-    int segmentNumber,
-    int N,
-    const ProcessingParams* params) {
 
-    // Create events for timing
+static void process_das_data(double* dados_matrix,
+    int segmentNumber,
+    int N) {
+
+    // ===== TIMING EVENTS (Optional profiling) =====
+    // CUDA events for precise GPU kernel timing (millisecond resolution)
     cudaEvent_t start, stop;
 
-    // Initialize arrays
-    double* d_dados = NULL;
-    double* d_In = NULL;
-    double* d_Q = NULL;
-    double* d_In_filter = NULL;
-    double* d_Q_filter = NULL;
-    double* d_phiWrapped = NULL;
-    double* d_unPhiWrapped = NULL;
-    double* d_dPhiMatrixSDiffTUn = NULL;
-    double* dPhiMatrixSDiffTUnwrapped = NULL;
+    // ===== DEVICE POINTERS (GPU memory) =====
+    double* d_dados = NULL;           // Raw input data
+    double* d_In = NULL;              // In-phase component
+    double* d_Q = NULL;               // Quadrature component
+    double* d_In_filter = NULL;       // Filtered In-phase
+    double* d_Q_filter = NULL;        // Filtered Quadrature
+    double* d_phiWrapped = NULL;      // Wrapped phase [-π, π]
+    double* d_unPhiWrapped = NULL;    // Spatially unwrapped phase
+    double* d_dPhiMatrixSDiffTUn = NULL;   // Spatial derivative (strain proxy)
+    double* dPhiMatrixSDiffTUnwrapped = NULL; // Temporally unwrapped result
 
+    float* d_coeffs = NULL;           // Filter coefficients (single-precision)
+    float* d_sin = NULL;              // Sine carrier signals
+    float* d_cos = NULL;              // Cosine carrier signals
 
-    float* d_coeffs = NULL;
-    float* d_sin = NULL;
-    float* d_cos = NULL;
+    float milliseconds = 0;           // Kernel execution time
 
-    float milliseconds = 0;
-
+    // ===== DIMENSION CALCULATIONS =====
     size_t total_elements = segmentNumber * N;
     size_t data_size = total_elements * sizeof(double);
     size_t block_size = total_elements / lThreadsPerBlock;
 
-    //  Generate filter coefficients
+    //  Generate filter coefficients (CPU side)
     gen_low_pass_coeffs(cutoff_frequency);
 
-    // Allocate device memory
+    // ===== DEVICE MEMORY ALLOCATION =====
+    // Allocate all necessary GPU buffers
     CUDA_CHECK(cudaMalloc(&d_sin, segmentNumber * sizeof(float)));
     CUDA_CHECK(cudaMalloc(&d_cos, segmentNumber * sizeof(float)));
     CUDA_CHECK(cudaMalloc(&d_coeffs, num_cofficients * sizeof(float)));
@@ -862,45 +714,43 @@ static Results* process_das_data(double* dados_matrix,
     CUDA_CHECK(cudaMalloc(&d_In, data_size));
     CUDA_CHECK(cudaMalloc(&d_Q, data_size));
 
-    // Copy input data to device
+    // ===== DATA TRANSFER HOST->DEVICE =====
+    // Copy input matrix and precomputed filter coefficients to GPU
     CUDA_CHECK(cudaMemcpy(d_dados, dados_matrix, data_size, cudaMemcpyHostToDevice));
-
-    // Copy input data to device
     CUDA_CHECK(cudaMemcpy(d_coeffs, af_fir_low_pass, num_cofficients * sizeof(float), cudaMemcpyHostToDevice));
 
-    //  Step 1: Generate carriers
+    // ===== STEP 1: CARRIER GENERATION =====
+    // Generates quadrature carriers: sin(2π·Df·t) and cos(2π·Df·t)
+    // Used for mixing with raw DAS signal (down-conversion to baseband)
 #ifdef TIME_DEBUG
-     // Record start event
     milliseconds = 0;
     cudaEventCreate(&start);
     cudaEventCreate(&stop);
-
     cudaEventRecord(start);
 #endif // TIME_DEBUG
 
     block_size = segmentNumber / lThreadsPerBlock;
     gen_carriers_kernel << <block_size, lThreadsPerBlock >> > (d_sin,
         d_cos,
-        params->sampleRate,
-        params->Df);
+        sampleRate,
+        Df);
 
     CUDA_CHECK(cudaDeviceSynchronize());
 
 #ifdef TIME_DEBUG
-    // Record stop event
     cudaEventRecord(stop);
     cudaEventElapsedTime(&milliseconds, start, stop);
 #ifdef DEBUG
     printf("GEN CARRIERS kernel execution time: %f ms\n", milliseconds);
 #endif // DEBUG
-    // Cleanup
     cudaEventDestroy(start);
     cudaEventDestroy(stop);
 #endif // TIME_DEBUG
 
-    // Step 2: Compute In-phase and Quadrature components
+    // ===== STEP 2: IQ DEMODULATION =====
+    // Computes: I = data * cos(2π·Df·t), Q = data * sin(2π·Df·t)
+    // Separates amplitude and phase information from modulated carrier
 #ifdef TIME_DEBUG
-    // Record start event
     cudaEventCreate(&start);
     cudaEventCreate(&stop);
     cudaEventRecord(start);
@@ -916,46 +766,57 @@ static Results* process_das_data(double* dados_matrix,
         N);
     CUDA_CHECK(cudaDeviceSynchronize());
 
-    // Wait for the stop event to complete
-    cudaEventSynchronize(stop);
 #ifdef TIME_DEBUG
     milliseconds = 0;
     cudaEventElapsedTime(&milliseconds, start, stop);
-
 #ifdef DEBUG
     printf("Compute IQ Kernel execution time: %f ms\n", milliseconds);
 #endif // DEBUG
-    // Cleanup
     cudaEventDestroy(start);
     cudaEventDestroy(stop);
 #endif // TIME_DEBUG
 
+    // Free carrier signals and raw data (no longer needed)
     cudaFree(d_sin);
     cudaFree(d_cos);
     cudaFree(d_dados);
 
-    // Filtering In process
+    // ===== DEBUG OUTPUT: Save I component =====
+#ifdef WRITE_IN
+    double* d_In_buff = (double*)malloc(data_size);
+    cudaMemcpy(d_In_buff, d_In, data_size, cudaMemcpyDeviceToHost);
+    write_matrix_to_mat("output_remote_in.mat",
+        "cut_matrix",
+        d_In_buff,
+        rows,
+        cols);
+    free(d_In_buff);
+    return;  // Early exit for debugging
+#endif // WRITE_IN
+
+    // ===== DEBUG OUTPUT: Save Q component =====
+#ifdef WRITE_Q
+    double* d_Q_buff = (double*)malloc(data_size);
+    cudaMemcpy(d_Q_buff, d_Q, data_size, cudaMemcpyDeviceToHost);
+    write_matrix_to_mat("output_remote_q.mat",
+        "cut_matrix",
+        d_Q_buff,
+        rows,
+        cols);
+    free(d_Q_buff);
+    return;  // Early exit for debugging
+#endif // WRITE_Q
+
+    // ===== STEP 3: ZERO-PHASE FILTERING (IN-PHASE) =====
+    // Forward-backward filtering using a low-pass FIR filter
+    // Eliminates high-frequency noise while preserving phase information
     CUDA_CHECK(cudaMalloc(&d_In_filter, data_size));
 
 #ifdef TIME_DEBUG
-    // Start timer
     auto start_cpu = std::chrono::high_resolution_clock::now();
 #endif // TIME_DEBUG
 
-    simple_filter << <block_size, lThreadsPerBlock >> > (d_In,
-        d_In_filter,
-        d_coeffs,
-        total_elements,
-        num_cofficients);
-
-    cudaDeviceSynchronize();
-
-    // Reverse for backward filtering
-    std::vector<double> temp(total_elements);
-    cudaMemcpy(temp.data(), d_In_filter, data_size, cudaMemcpyDeviceToHost);
-    std::reverse(temp.begin(), temp.end());
-    cudaMemcpy(d_In, temp.data(), data_size, cudaMemcpyHostToDevice);
-
+    // Forward pass (causal filter)
     simple_filter << <block_size, lThreadsPerBlock >> > (d_In,
         d_In_filter,
         d_coeffs,
@@ -963,30 +824,54 @@ static Results* process_das_data(double* dados_matrix,
         num_cofficients);
     cudaDeviceSynchronize();
 
+    // Reverse data order (for backward filtering)
+    reverseKernel << <block_size, lThreadsPerBlock >> > (d_In,
+        d_In_filter,
+        total_elements);
+    cudaDeviceSynchronize();
 
-    cudaFree(d_In);
+    // Backward pass (anti-causal filter)
+    simple_filter << <block_size, lThreadsPerBlock >> > (d_In,
+        d_In_filter,
+        d_coeffs,
+        total_elements,
+        num_cofficients);
+    cudaDeviceSynchronize();
 
-    // Reverse back and copy to host
-    cudaMemcpy(temp.data(), d_In_filter, data_size, cudaMemcpyDeviceToHost);
-    std::reverse(temp.begin(), temp.end());
-    cudaMemcpy(d_In_filter, temp.data(), data_size, cudaMemcpyHostToDevice);
+    // Reverse back to original order (zero-phase result)
+    reverseKernel << <block_size, lThreadsPerBlock >> > (d_In,
+        d_In_filter,
+        total_elements);
+    cudaDeviceSynchronize();
+
+    cudaFree(d_In_filter);
 
 #ifdef TIME_DEBUG
-    // Stop timer
     auto end_cpu = std::chrono::high_resolution_clock::now();
-
-    // Calculate duration
     auto duration_cpu = std::chrono::duration_cast<std::chrono::microseconds>(end_cpu - start_cpu);
 #ifdef DEBUG
     printf("Filter IN Kernel execution time: %f ms\n", duration_cpu.count() / 1000.0);
 #endif // DEBUG
 #endif // TIME_DEBUG
 
-    // Filtering Q process
+    // ===== DEBUG OUTPUT: Save filtered I component =====
+#ifdef WRITE_FILTER_IN
+    double* d_In_Filter_buff = (double*)malloc(data_size);
+    cudaMemcpy(d_In_Filter_buff, d_In, data_size, cudaMemcpyDeviceToHost);
+    write_matrix_to_mat("output_remote_in_filter.mat",
+        "cut_matrix",
+        d_In_Filter_buff,
+        rows,
+        cols);
+    free(d_In_Filter_buff);
+    return;  // Early exit for debugging
+#endif // WRITE_FILTER_IN
+
+    // ===== STEP 4: ZERO-PHASE FILTERING (QUADRATURE) =====
+    // Apply same filtering process to Q component (identical to I)
     CUDA_CHECK(cudaMalloc(&d_Q_filter, data_size));
 
 #ifdef TIME_DEBUG
-    // Start timer
     start_cpu = std::chrono::high_resolution_clock::now();
 #endif // TIME_DEBUG
 
@@ -997,10 +882,10 @@ static Results* process_das_data(double* dados_matrix,
         num_cofficients);
     cudaDeviceSynchronize();
 
-    // Reverse for backward filtering
-    cudaMemcpy(temp.data(), d_Q_filter, data_size, cudaMemcpyDeviceToHost);
-    std::reverse(temp.begin(), temp.end());
-    cudaMemcpy(d_Q, temp.data(), data_size, cudaMemcpyHostToDevice);
+    reverseKernel << <block_size, lThreadsPerBlock >> > (d_Q,
+        d_Q_filter,
+        total_elements);
+    cudaDeviceSynchronize();
 
     simple_filter << <block_size, lThreadsPerBlock >> > (d_Q,
         d_Q_filter,
@@ -1008,223 +893,225 @@ static Results* process_das_data(double* dados_matrix,
         total_elements,
         num_cofficients);
     cudaDeviceSynchronize();
-    cudaFree(d_Q);
 
-    // Reverse back and copy to host
-    cudaMemcpy(temp.data(), d_Q_filter, data_size, cudaMemcpyDeviceToHost);
-    std::reverse(temp.begin(), temp.end());
-    cudaMemcpy(d_Q_filter, temp.data(), data_size, cudaMemcpyHostToDevice);
+    reverseKernel << <block_size, lThreadsPerBlock >> > (d_Q,
+        d_Q_filter,
+        total_elements);
+    cudaDeviceSynchronize();
+
+    cudaFree(d_Q_filter);
+
 #ifdef TIME_DEBUG
-    // Stop timer
     end_cpu = std::chrono::high_resolution_clock::now();
-
-    // Calculate duration
     duration_cpu = std::chrono::duration_cast<std::chrono::microseconds>(end_cpu - start_cpu);
 #ifdef DEBUG
     printf("Filter Q Kernel execution time: %f ms\n", duration_cpu.count() / 1000.0);
 #endif // DEBUG
 #endif // TIME_DEBUG
 
-    //  ArcTg processing
+    // ===== DEBUG OUTPUT: Save filtered Q component =====
+#ifdef WRITE_FILTER_Q
+    double* d_Q_Filter_buff = (double*)malloc(data_size);
+    cudaMemcpy(d_Q_Filter_buff, d_Q, data_size, cudaMemcpyDeviceToHost);
+    write_matrix_to_mat("output_remote_q_filter.mat",
+        "cut_matrix",
+        d_Q_Filter_buff,
+        rows,
+        cols);
+    free(d_Q_Filter_buff);
+    return;  // Early exit for debugging
+#endif // WRITE_FILTER_Q
+
+    // ===== STEP 5: PHASE EXTRACTION (ARCTANGENT) =====
+    // Computes φ = atan2(Q, I) -> wrapped phase in range [-π, π]
     CUDA_CHECK(cudaMalloc(&d_phiWrapped, data_size));
 
 #ifdef TIME_DEBUG
-    // Record start event
     milliseconds = 0;
     cudaEventCreate(&start);
     cudaEventCreate(&stop);
-
     cudaEventRecord(start);
 #endif // TIME_DEBUG
 
-    angle_kernel << <block_size, lThreadsPerBlock >> > (d_In_filter,
-        d_Q_filter,
+    angle_kernel << <block_size, lThreadsPerBlock >> > (d_In,
+        d_Q,
         d_phiWrapped,
         total_elements);
     cudaDeviceSynchronize();
+
 #ifdef TIME_DEBUG
-    // Record stop event
     cudaEventRecord(stop);
     cudaEventElapsedTime(&milliseconds, start, stop);
 #ifdef DEBUG
     printf("ARCTANG kernel execution time: %f ms\n", milliseconds);
 #endif // DEBUG
-    // Cleanup
     cudaEventDestroy(start);
     cudaEventDestroy(stop);
 #endif // TIME_DEBUG
 
-    cudaFree(d_In_filter);
-    cudaFree(d_Q_filter);
+    // Free I/Q buffers (no longer needed after phase extraction)
+    cudaFree(d_In);
+    cudaFree(d_Q);
 
+    // ===== DEBUG OUTPUT: Save wrapped phase =====
+#ifdef WRITE_ARCTG
+    double* d_arctg_buff = (double*)malloc(data_size);
+    cudaMemcpy(d_arctg_buff, d_phiWrapped, data_size, cudaMemcpyDeviceToHost);
+    write_matrix_to_mat("output_remote_arctg.mat",
+        "cut_matrix",
+        d_arctg_buff,
+        rows,
+        cols);
+    free(d_arctg_buff);
+    return;  // Early exit for debugging
+#endif // WRITE_ARCTG
 
+    // ===== STEP 6: SPATIAL UNWRAPPING =====
+    // Removes 2π discontinuities along the fiber length dimension
+    // (assumes phase changes between adjacent samples < π)
 #ifdef TIME_DEBUG
-    // Record start event
     milliseconds = 0;
     cudaEventCreate(&start);
     cudaEventCreate(&stop);
-
     cudaEventRecord(start);
 #endif // TIME_DEBUG
+
     CUDA_CHECK(cudaMalloc(&d_unPhiWrapped, data_size));
 
-    unwrapSpatial_kernel << <block_size, lThreadsPerBlock >> > (d_phiWrapped,
+    unwrapSpatial_kernel << <block_size, lThreadsPerBlock >> > (
+        d_phiWrapped,
         d_unPhiWrapped,
         segmentNumber,
         N);
     cudaDeviceSynchronize();
+
 #ifdef TIME_DEBUG
-    // Record stop event
     cudaEventRecord(stop);
     cudaEventElapsedTime(&milliseconds, start, stop);
 #ifdef DEBUG
     printf("Spatial unwrapp kernel execution time: %f ms\n", milliseconds);
 #endif // DEBUG
-    // Cleanup
     cudaEventDestroy(start);
     cudaEventDestroy(stop);
 #endif // TIME_DEBUG
 
     cudaFree(d_phiWrapped);
 
-    // Step 4: Compute spatial difference
-    double tstep = 1 / params->sampleRate;
-    size_t gaugeLength = round(1.5 * params->pulseWidth / tstep);
+    // ===== DEBUG OUTPUT: Save spatially unwrapped phase =====
+#ifdef WRITE_UNWRAP_SPATIAL
+    double* d_unwrapp_spatial_buff = (double*)malloc(data_size);
+    cudaMemcpy(d_unwrapp_spatial_buff, d_unPhiWrapped, data_size, cudaMemcpyDeviceToHost);
+    write_matrix_to_mat("output_remote_unwrap_sp.mat",
+        "cut_matrix",
+        d_unwrapp_spatial_buff,
+        rows,
+        cols);
+    free(d_unwrapp_spatial_buff);
+    return;  // Early exit for debugging
+#endif // WRITE_UNWRAP_SPATIAL
 
+    // ===== STEP 7: SPATIAL DIFFERENTIATION =====
+    // Converts phase to strain using gauge length: ε ∝ Δφ/Δz
     CUDA_CHECK(cudaMalloc(&d_dPhiMatrixSDiffTUn, data_size));
+
+    double tstep = 1 / sampleRate;
+    size_t gaugeLength = round(1.5 * pulseWidth / tstep);
+
+#ifdef DEBUG
+    printf("Gauge Lenght value : %ld \n", gaugeLength);
+#endif // DEBUG
+
 #ifdef TIME_DEBUG
-    // Record start event
     milliseconds = 0;
     cudaEventCreate(&start);
     cudaEventCreate(&stop);
-
     cudaEventRecord(start);
 #endif // TIME_DEBUG
+
     computeSpatialDiff_kernel << <block_size, lThreadsPerBlock >> > (d_unPhiWrapped,
         d_dPhiMatrixSDiffTUn,
         segmentNumber,
         N,
         gaugeLength);
     cudaDeviceSynchronize();
+
 #ifdef TIME_DEBUG
-    // Record stop event
     cudaEventRecord(stop);
     cudaEventElapsedTime(&milliseconds, start, stop);
 #ifdef DEBUG
     printf("Differences kernel execution time: %f ms\n", milliseconds);
 #endif // DEBUG
-    // Cleanup
     cudaEventDestroy(start);
     cudaEventDestroy(stop);
 #endif // TIME_DEBUG
 
     cudaFree(d_unPhiWrapped);
 
-    // Step 4: Compute temporal unwrapping
+    // ===== DEBUG OUTPUT: Save spatial differences =====
+#ifdef WRITE_DIFFS
+    double* d_diffTUn = (double*)malloc(data_size);
+    cudaMemcpy(d_diffTUn, d_dPhiMatrixSDiffTUn, data_size, cudaMemcpyDeviceToHost);
+    write_matrix_to_mat("output_remote_rem_diffs.mat",
+        "cut_matrix",
+        d_diffTUn,
+        rows - gaugeLength,  // Note: Output dimensions reduced by gauge length
+        cols);
+    free(d_diffTUn);
+    return;  // Early exit for debugging
+#endif // WRITE_UNWRAP_SPATIAL
+
+    // ===== STEP 8: TEMPORAL UNWRAPPING =====
+    // Removes 2π phase jumps along the time axis (segments)
     CUDA_CHECK(cudaMalloc(&dPhiMatrixSDiffTUnwrapped, data_size));
 
-    //// Configure kernel launch parameters
+    // Configure kernel launch parameters (overwrites previous block_size)
     int blockSize = 256;  // Threads per block
-    int gridSize = (segmentNumber + blockSize - 1) / blockSize;  // Number of blocks
+    int gridSize = (segmentNumber + blockSize - 1) / blockSize;  // Blocks for temporal dimension
+
 #ifdef TIME_DEBUG
-    // Record start event
     milliseconds = 0;
     cudaEventCreate(&start);
     cudaEventCreate(&stop);
-
     cudaEventRecord(start);
 #endif // TIME_DEBUG
-    // Launch kernel
-    unwrapTemporalKernel << <gridSize, blockSize >> > (dPhiMatrixSDiffTUnwrapped, d_dPhiMatrixSDiffTUn, segmentNumber, N);
 
+    unwrapTemporalKernel << <gridSize, blockSize >> > (dPhiMatrixSDiffTUnwrapped,
+        d_dPhiMatrixSDiffTUn,
+        segmentNumber,
+        N);
     cudaDeviceSynchronize();
+
 #ifdef TIME_DEBUG
-    // Record stop event
     cudaEventRecord(stop);
     cudaEventElapsedTime(&milliseconds, start, stop);
 #ifdef DEBUG
     printf("Temporal unwrapp kernel execution time: %f ms\n", milliseconds);
 #endif // DEBUG
-    // Cleanup
     cudaEventDestroy(start);
     cudaEventDestroy(stop);
 #endif // TIME_DEBUG
 
     cudaFree(d_dPhiMatrixSDiffTUn);
 
+    // ===== RESULT TRANSFER: Device -> Host =====
     double* receba = (double*)malloc(data_size);
     memset(receba, 0, data_size);
-
     cudaMemcpy(receba, dPhiMatrixSDiffTUnwrapped, data_size, cudaMemcpyDeviceToHost);
     cudaFree(dPhiMatrixSDiffTUnwrapped);
 
+    // ===== FINAL OUTPUT: Save processed data =====
 #ifdef WRITE_RESULT
-    int result = write_matrix_to_mat("output_demod_test.mat",
+    int result = write_matrix_to_mat("output_remote_unwrap_temp.mat",
         "cut_matrix",
         receba,
         segmentNumber,
         N);
 #endif // WRITE_RESULT
 
-    // Create results structure
-    Results* results = new Results;
-    results->phaseSignal = receba;
-    results->segmentNumber = segmentNumber;
-    results->points_phase = N - gaugeLength;
-
-    // Cleanup device memory
+    // Cleanup
     free(receba);
 
     std::cout << "DAS processing completed successfully!" << std::endl;
-    return results;
-}
-
-/**
- * @brief Free data from main structure
- *
- * This function clear all data inside the structure
- *
- * @param   Results*: structure to be clean.
- */
-static void free_results(Results* results) {
-    if (results) {
-        delete[] results->DataStrain;
-        delete[] results->phaseSignal;
-        delete[] results->time;
-        delete[] results->distancePhase;
-        delete results;
-    }
-}
-
-#pragma endregion
-
-#pragma region Auxiliary functions
-
-/**
- * @brief Experiment constants definition
- *
- * This function sets values defined for the experiment.
- *
- * @param   params: structed to be filled,
- * @param   sr: sampling rate of DAQ board,
- * @param   pw: pulse witdth used to travel in fiber,
- * @param   rr: frequency of pulse,
- * @param   df: AOM frequency shift.
- */
-void init_processing_params(ProcessingParams* params,
-    double sr,
-    double pw,
-    double rr,
-    double df) {
-    params->sampleRate = sr;
-    params->pulseWidth = pw;
-    params->repRate = rr;
-    params->Df = df;
-    params->nu = 3e8 / 1.4682;
-    params->f0 = params->nu / 1550e-9;
-    params->lambda = 1550e-9;
-    params->refractiveIndex = 1.4682;
-    params->ksi = 0.78;
 }
 
 #pragma endregion
@@ -1283,7 +1170,36 @@ void gen_low_pass_coeffs(double cutoff)
 
 #pragma region MAT file write
 
-// Function to write matrix to .mat file
+/**
+ * Writes a double matrix to a MATLAB .mat file format
+ *
+ * This function takes a C double array and saves it as a named variable
+ * in a MATLAB binary file (.mat extension), allowing the data to be
+ * loaded directly into MATLAB/Octave for analysis or visualization.
+ *
+ * @param filename  Path to the output .mat file (will be created/overwritten)
+ * @param varname   Name of the variable as it will appear in MATLAB workspace
+ * @param matrix    Pointer to contiguous double array in row-major order
+ * @param rows      Number of rows in the matrix
+ * @param cols      Number of columns in the matrix
+ * @return          0 on success, -1 on failure (with error message printed)
+ *
+ * @note Memory layout: The function expects data in row-major (C-style) order,
+ *       which MATLAB stores as column-major. However, mxCreateDoubleMatrix and
+ *       memcpy handle this correctly because mxGetPr returns a pointer to the
+ *       underlying column-major storage. The input matrix is assumed to be
+ *       organized as: [row0col0, row0col1, ..., row0colN, row1col0, ...]
+ *
+ * @warning The function prints error messages to stdout (consider using stderr)
+ * @warning No boundary checking on matrix pointer - caller must ensure valid data
+ *
+ * @dependencies Requires MATLAB's C Matrix API (libmat, libmx) libraries
+ *
+ * @example
+ *     double data[6] = {1,2,3,4,5,6};
+ *     write_matrix_to_mat("output.mat", "myMatrix", data, 2, 3);
+ *     // Creates output.mat with variable 'myMatrix' = [1 2 3; 4 5 6]
+ */
 int write_matrix_to_mat(const char* filename,
     const char* varname,
     double* matrix,
@@ -1335,3 +1251,196 @@ int write_matrix_to_mat(const char* filename,
 }
 
 #pragma endregion
+
+/**
+ * Main entry point for the DAS (Distributed Acoustic Sensing) data processing application.
+ *
+ * This function orchestrates the complete workflow:
+ * 1. Loads MATLAB .mat file containing sensor data
+ * 2. Converts various numeric formats to double precision
+ * 3. Processes the DAS data using CUDA (if configured)
+ * 4. Optionally writes raw data back to .mat format
+ *
+ * @return 0 on successful completion, 1 on fatal error
+ *
+ * Build configurations:
+ * - DEBUG: Enables verbose console output and CUDA device info
+ * - WRITE_RAW: Skips processing, only writes raw data to output .mat file
+ *
+ * @dependencies Requires MATLAB C API (libmat, libmx) and CUDA runtime
+ *
+ * @note Input file path and variable name are defined externally (not shown):
+ *       - 'file' : Path to input .mat file
+ *       - 'name_data_var' : Name of variable within the .mat file
+ */
+
+int main() {
+
+#ifdef DEBUG
+    // ===== DEBUG BUILD: Display application information =====
+    printf("\nDAS DEMOD TEST\n");
+    printf("    Author: Emmanuell Scolimoski\n");
+    printf("    Version: 2.0.0\n");
+    printf("    Date: 19/03/2026\n");
+#endif
+
+#ifdef DEBUG
+    // ===== CUDA DEVICE CAPABILITY REPORTING =====
+    // Queries and displays hardware specifications for all available GPU devices
+    // Useful for kernel launch configuration and performance optimization
+
+    int device_count;
+    cudaGetDeviceCount(&device_count);
+
+    for (int device = 0; device < device_count; device++) {
+        cudaDeviceProp prop;
+        cudaGetDeviceProperties(&prop, device);
+
+        printf("Device %d: %s\n", device, prop.name);
+        printf("  Compute Capability: %d.%d\n", prop.major, prop.minor);
+        printf("  Max threads per block: %d\n", prop.maxThreadsPerBlock);
+        printf("  Max blocks per multiprocessor: %d\n", prop.maxBlocksPerMultiProcessor);
+        printf("  Max threads per multiprocessor: %d\n", prop.maxThreadsPerMultiProcessor);
+        printf("  Max block dimensions: (%d, %d, %d)\n",
+            prop.maxThreadsDim[0], prop.maxThreadsDim[1], prop.maxThreadsDim[2]);
+        printf("  Max grid dimensions: (%d, %d, %d)\n",
+            prop.maxGridSize[0], prop.maxGridSize[1], prop.maxGridSize[2]);
+        printf("  Number of multiprocessors: %d\n", prop.multiProcessorCount);
+
+        // Calculate theoretical maximum blocks (optimal for occupancy tuning)
+        int max_blocks = prop.multiProcessorCount * prop.maxBlocksPerMultiProcessor;
+        printf("  Theoretical max blocks: %d\n", max_blocks);
+    }
+
+    // Loading file .mat - MATLAB generated
+    printf("Loading Matlab raw data\n");
+
+#endif // DEBUG
+
+    // Increase CUDA stack size for kernels with deep call stacks or recursion
+    // Default is often 1024; 8192 bytes provides more headroom
+    cudaDeviceSetLimit(cudaLimitStackSize, 8192);
+
+    //  Locals
+    MATFile* pmatFile;      //  File with initial loaded data
+    mxArray* pArray;        //  Array with converter .mat data
+    size_t totalElements;   //  Total number of elements inside data
+
+    double* matrix;        //  Matrix converted
+
+    // ===== FILE I/O: Load MATLAB binary data =====
+    pmatFile = matOpen(file, "r"); // Open data .mat for reading
+    if (pmatFile == NULL) {
+#ifdef DEBUG
+        printf("Error opening file %s\n", file);
+#endif // DEBUG
+        return 1;
+    }
+
+    // Get the Data variable by name
+    pArray = matGetVariable(pmatFile, name_data_var);
+    if (pArray == NULL) {
+#ifdef DEBUG
+        printf("%s variable not found\n", name_data_var);
+#endif // DEBUG
+
+        matClose(pmatFile);
+        return 1;
+    }
+
+    // Extract matrix dimensions for later use
+    int rows = mxGetM(pArray);   // Number of rows (M)
+    int cols = mxGetN(pArray);   // Number of columns (N)
+    totalElements = mxGetNumberOfElements(pArray);
+
+    // Allocate local matrix for transpose
+    matrix = (double*)malloc(totalElements * sizeof(double));
+
+#ifdef DEBUG
+    printf("%s dimensions: %d x %d (%zu elements)\n", name_data_var, rows, cols, totalElements);
+    printf("Data type: %s\n", mxGetClassName(pArray));
+#endif // DEBUG
+
+    // ===== TYPE CONVERSION: Handle multiple MATLAB numeric formats =====
+    // Converts various input types to unified double precision for processing
+    // Supports: double, single (float), and int32
+
+    // Transfer data based on type
+    if (mxIsDouble(pArray) && !mxIsComplex(pArray)) {
+        // Direct copy for double arrays (most efficient path)
+        double* matlabData = mxGetPr(pArray);
+        memcpy(matrix, matlabData, totalElements * sizeof(double));
+#ifdef DEBUG
+        printf("Successfully copied double data to local matrix\n");
+#endif // DEBUG
+    }
+    else if (mxIsSingle(pArray) && !mxIsComplex(pArray)) {
+        // Convert from single to double precision (float -> double)
+        // Lossless conversion that increases precision
+        float* matlabData = (float*)mxGetData(pArray);
+        for (size_t i = 0; i < totalElements; i++) {
+            matrix[i] = (double)matlabData[i];
+        }
+#ifdef DEBUG
+        printf("Converted single precision to double precision\n");
+#endif // DEBUG
+    }
+    else if (mxIsInt32(pArray) && !mxIsComplex(pArray)) {
+        // Convert from int32 to double (widens integer to floating point)
+        int32_t* matlabData = (int32_t*)mxGetData(pArray);
+        for (size_t i = 0; i < totalElements; i++) {
+            matrix[i] = (double)matlabData[i];
+        }
+#ifdef DEBUG
+        printf("Converted int32 to double\n");
+#endif // DEBUG
+    }
+    else {
+        // Unsupported types: complex numbers, int8, int16, uint variants, etc.
+#ifdef DEBUG
+        printf("Unsupported data type for %s\n", name_data_var);
+#endif // DEBUG
+
+        free(matrix);
+        mxDestroyArray(pArray);
+        matClose(pmatFile);
+        return 1;
+    }
+
+    // Clean up MATLAB arrays and close file (data now stored in 'matrix')
+    mxDestroyArray(pArray);
+    matClose(pmatFile);
+
+#ifdef WRITE_RAW
+    // ===== RAW OUTPUT MODE (Debug/Verification) =====
+    // When WRITE_RAW is defined, skips DAS processing and simply writes the
+    // loaded/converted data to 'output_remote_raw.mat'. Useful for:
+    // - Verifying data loading/conversion correctness
+    // - Debugging input data issues
+    // - Creating test fixtures
+
+    int result = write_matrix_to_mat("output_remote_raw.mat",
+        "cut_matrix",
+        (double*)matrix,
+        rows,
+        cols);
+
+    return;  // Early exit - no DAS processing
+#endif // WRITE_RAW
+
+    // ===== MAIN PROCESSING: Execute DAS algorithm on GPU =====
+    // Core computational kernel that processes the acoustic sensor data
+    // (Function definition not shown in this snippet)
+    process_das_data(matrix, rows, cols);
+
+    // Cleanup
+    free(matrix);
+
+#ifdef DEBUG
+    printf("Press any key to exit...\n");
+#endif // DEBUG
+
+    getchar();  // Pause console for user to view results
+
+    return 0;
+}

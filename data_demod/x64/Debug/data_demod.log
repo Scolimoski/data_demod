@@ -1,3 +1,44 @@
-﻿     Creating library C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\x64\Debug\data_demod.lib and object C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\x64\Debug\data_demod.exp
+﻿  Compiling CUDA source file kernel.cu...
+  
+  C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod>"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.5\bin\nvcc.exe" -gencode=arch=compute_52,code=\"sm_52,compute_52\" --use-local-env -ccbin "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64" -x cu   -I"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.5\include" -I"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.5\include"  -G   --keep-dir x64\Debug  -maxrregcount=0   --machine 64 --compile -cudart static  -g  -DWIN32 -DWIN64 -D_DEBUG -D_CONSOLE -D_MBCS -Xcompiler "/EHsc /W3 /nologo /Od /FS /Zi /RTC1 /MDd " -Xcompiler "/Fdx64\Debug\vc143.pdb" -o C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\x64\Debug\kernel.cu.obj "C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu" 
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(119): warning #177-D: variable "repRate" was declared but never referenced
+    const double repRate = 10000; 
+                 ^
+  
+  Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+  
+  kernel.cu
+  tmpxft_00006430_00000000-7_kernel.cudafe1.cpp
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(733): warning C4267: 'argument': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(733): warning C4244: 'argument': conversion from 'const double' to 'size_t', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(733): warning C4244: 'argument': conversion from 'const double' to 'size_t', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(760): warning C4267: 'argument': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(820): warning C4267: 'argument': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(820): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(828): warning C4267: 'argument': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(828): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(834): warning C4267: 'argument': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(834): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(842): warning C4267: 'argument': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(842): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(878): warning C4267: 'argument': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(878): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(885): warning C4267: 'argument': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(885): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(890): warning C4267: 'argument': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(890): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(897): warning C4267: 'argument': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(897): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(936): warning C4267: 'argument': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(936): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(981): warning C4267: 'argument': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(1018): warning C4244: 'initializing': conversion from 'double' to 'size_t', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(1021): warning C4477: 'printf' : format string '%ld' requires an argument of type 'long', but variadic argument 1 has type 'size_t'
+  C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(1021): note: consider using '%zd' in the format string
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(1031): warning C4267: 'argument': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(1134): warning C4244: 'initializing': conversion from 'double' to 'float', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(1352): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\data_demod\kernel.cu(1353): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+     Creating library C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\x64\Debug\data_demod.lib and object C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\x64\Debug\data_demod.exp
 LINK : warning LNK4098: defaultlib 'LIBCMT' conflicts with use of other libs; use /NODEFAULTLIB:library
   data_demod.vcxproj -> C:\GEMINI\CLIENTS\UTFPR\SOFTWARE\data_demod\x64\Debug\data_demod.exe
